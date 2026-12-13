@@ -46,7 +46,7 @@ func (b *Batcher) Run(ctx context.Context) error {
 	}
 }
 
-var noReports = errors.New("no reports accepted")
+var errNoReports = errors.New("no reports accepted")
 
 func commit(parent context.Context, store Store, items []*pending) {
 	ctx, cancel := context.WithTimeout(parent, time.Second)
@@ -67,7 +67,7 @@ func commit(parent context.Context, store Store, items []*pending) {
 			}
 		}
 		if valid == 0 {
-			return noReports
+			return errNoReports
 		}
 		return nil
 	})
@@ -75,7 +75,7 @@ func commit(parent context.Context, store Store, items []*pending) {
 		failure := rejected[i]
 		// Rejection may depend on an earlier item in this transaction.
 		// A rollback also invalidates that provisional decision.
-		if err != nil && !errors.Is(err, noReports) {
+		if err != nil && !errors.Is(err, errNoReports) {
 			failure = status.Error(codes.Unavailable, "unable to persist report")
 		}
 		// A canceled caller cannot block the rest of the group.

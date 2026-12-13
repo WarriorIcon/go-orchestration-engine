@@ -12,6 +12,7 @@ func encodeReport(r cluster.Report) *pb.Report {
 		out.Inventory = append(out.Inventory, &pb.Observation{
 			Id: v.ID, RuntimeId: v.RuntimeID, Address: v.Address, Error: v.Error,
 			Ready: v.Ready, Stopped: v.Stopped, StopVersion: v.StopVersion, Probe: v.Probe,
+			UnusedGrant: v.UnusedGrant,
 		})
 	}
 	return out
@@ -23,6 +24,7 @@ func decodeReport(r *pb.Report) cluster.Report {
 		out.Inventory = append(out.Inventory, cluster.Observation{
 			ID: v.GetId(), RuntimeID: v.GetRuntimeId(), Address: v.GetAddress(), Error: v.GetError(),
 			Ready: v.GetReady(), Stopped: v.GetStopped(), StopVersion: v.GetStopVersion(), Probe: v.GetProbe(),
+			UnusedGrant: v.GetUnusedGrant(),
 		})
 	}
 	return out

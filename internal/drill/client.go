@@ -63,6 +63,10 @@ func (l *Lab) State(ctx context.Context) (*cluster.State, error) {
 }
 
 func (l *Lab) put(ctx context.Context, name string, spec cluster.Spec, old *cluster.Workload) error {
+	return l.putWithKey(ctx, name, spec, old, rand.Text())
+}
+
+func (l *Lab) putWithKey(ctx context.Context, name string, spec cluster.Spec, old *cluster.Workload, key string) error {
 	body, err := json.Marshal(spec)
 	if err != nil {
 		return err
@@ -73,7 +77,7 @@ func (l *Lab) put(ctx context.Context, name string, spec cluster.Spec, old *clus
 	}
 	req.Header.Set("Authorization", "Bearer "+l.token)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Idempotency-Key", rand.Text())
+	req.Header.Set("Idempotency-Key", key)
 	if old == nil {
 		req.Header.Set("If-None-Match", "*")
 	} else {
@@ -228,7 +232,7 @@ func (l *Lab) Status(ctx context.Context) error {
 	l.Log("Dashboard %s/   Echo %s/   User operator, password in .lab/demo/config (OPERATOR_TOKEN)", l.api, l.proxy)
 	for _, name := range []string{"db", "web"} {
 		if w := s.Find(name); w != nil {
-			l.Log("%s generation %d, desired %d, %s", name, w.Generation, w.Spec.Replicas, w.Reason)
+			l.Log("%s generation %d, desired %d, last decision %s", name, w.Generation, w.Spec.Replicas, w.Reason)
 		}
 	}
 	return nil

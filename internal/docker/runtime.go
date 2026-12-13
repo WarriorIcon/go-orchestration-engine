@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/WarriorIcon/go-orchestration-engine/internal/cluster"
+	"github.com/WarriorIcon/go-orchestration-engine/internal/worker"
 )
 
 var (
@@ -124,7 +125,7 @@ exec docker-entrypoint.sh postgres`
 
 func (r *Runtime) Create(ctx context.Context, d cluster.Assignment) (string, error) {
 	if err := r.approve(d); err != nil {
-		return "", err
+		return "", errors.Join(worker.ErrCreateNotSubmitted, err)
 	}
 	args := []string{"create", "--pull=never", "--restart=no", "--network", r.run + "-workloads", "--name", r.name(d),
 		"--cpus", fmt.Sprintf("%.3f", float64(d.Spec.CPU)/1000), "--memory", fmt.Sprintf("%dm", d.Spec.Memory),
@@ -134,7 +135,7 @@ func (r *Runtime) Create(ctx context.Context, d cluster.Assignment) (string, err
 	}
 	if d.Spec.Kind == cluster.Writer {
 		if err := r.prepare(ctx, d); err != nil {
-			return "", err
+			return "", errors.Join(worker.ErrCreateNotSubmitted, err)
 		}
 		args = append(args, "--publish", "127.0.0.1::5432", "--mount", "type=volume,src="+r.volume()+",dst=/var/lib/postgresql/data",
 			"--env", "POSTGRES_PASSWORD", "--env", "PGDATA=/var/lib/postgresql/data/pgdata",

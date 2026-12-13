@@ -65,11 +65,11 @@ footer{margin-top:28px}
 <h2>Workloads</h2>
 <div class="scroll">
 <table>
-<thead><tr><th>Service</th><th>Desired revision</th><th>Evaluated / desired generation</th><th>Ready / desired</th><th>HTTP routes</th><th>Decision</th></tr></thead>
+<thead><tr><th>Service</th><th>Desired revision</th><th>Generation<br>evaluated / desired</th><th>Ready / desired</th><th>HTTP routes</th><th>Availability</th><th>Last decision</th></tr></thead>
 <tbody>
 {{range .Workloads}}
-<tr><td><strong>{{.Name}}</strong><br><code>{{.UID}}</code></td><td>{{.Spec.Revision}}</td><td>{{.Observed}} / {{.Generation}}</td><td>{{.Ready}} / {{.Spec.Replicas}}</td><td>{{if eq .Spec.Kind "web"}}{{.Serving}}{{else}}—{{end}}</td><td>{{if .Sleeping}}Asleep{{else}}{{.Reason}}{{end}}</td></tr>
-{{else}}<tr><td colspan="6">No workloads requested yet.</td></tr>{{end}}
+<tr><td><strong>{{.Name}}</strong><br><code>{{.UID}}</code></td><td>{{.Spec.Revision}}</td><td>{{.Observed}} / {{.Generation}}</td><td>{{.Ready}} / {{.Spec.Replicas}}</td><td>{{if eq .Spec.Kind "web"}}{{.Serving}}{{else}}—{{end}}</td><td class="{{if eq .Availability "Available"}}ok{{else if or (eq .Availability "Degraded") (eq .Availability "Unavailable") (eq .Availability "Unknown")}}warn{{end}}">{{.Availability}}</td><td>{{.Reason}}</td></tr>
+{{else}}<tr><td colspan="7">No workloads requested yet.</td></tr>{{end}}
 </tbody></table></div>
 <h2>Reservations</h2>
 <div class="scroll">

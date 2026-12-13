@@ -36,7 +36,7 @@ The diagram separates the two databases. One holds the operator’s goal and sch
 
 | Evidence | Protects against |
 | --- | --- |
-| Per-node bearer token and boot session | Another node reporting for A, or the previous process reporting after a restart |
+| Per-node bearer token, boot session and retired boot IDs | Another node reporting for A, an old process reporting after a restart, or a delayed registration displacing its successor |
 | Strictly increasing sequence in the current session | Replayed heartbeats extending freshness |
 | Applied version between the prior acknowledgment and issued version | A rolled-back worker journal or a claim to have applied a future plan |
 | Matching allocation, runtime and increasing probe sequence | A cached success reviving a retired endpoint |
@@ -69,13 +69,17 @@ sequenceDiagram
     C->>C: Release old web reservation
 ```
 
-The proxy checks session freshness, selection and probe age on each dispatch. Agents require two successful probes and invalidate samples older than two seconds before sending. The controller times new probe evidence from report receipt. Six seconds is the proxy’s evidence window, not a bound on the age of the underlying application state. A failed route lookup returns 503.
+The proxy checks session freshness, selection and probe age on each dispatch. Each workload has its own round-robin counter so interleaved requests to other services cannot starve a replica. Agents require two successful probes and invalidate samples older than two seconds before sending. The controller times new probe evidence from report receipt. A failed route lookup returns 503.
 
-During a planned rollout the controller promotes one ready candidate, deselects its predecessor, waits ten seconds and requests its stop. The proxy shares the same published snapshot and limits upstream calls to eight seconds. The response’s plan version belongs to the worker. There is no distributed route acknowledgment. A failed candidate pauses after 30 seconds. Recovery of a missing selected slot can still use its previous specification.
+During a planned rollout the controller promotes one ready candidate, deselects its predecessor, waits ten seconds and requests its stop. The proxy shares the same published snapshot and limits upstream calls to eight seconds. The response’s plan version belongs to the worker. There is no distributed route acknowledgment. A candidate that fails to become ready within 30 seconds pauses the rollout.
+
+Each HTTP slot records its last serving specification and a separate recovery budget. If the serving process exits during a paused rollout, the controller can restore that revision after the old attempt retires. Five consecutive recovery failures require operator intervention. An unconfirmed stop on an expired worker still consumes its original capacity. It does not prevent a rollout on reachable workers with spare resources.
 
 ## The volume invariant
 
-Only A may host V1. The controller records the bound workload UID separately from the active writer attempt. Only the first allocation receives initialization permission. A lost acknowledgment keeps the same attempt. After a planned stop the next attempt must find the labeled volume, matching on-disk ownership marker and initialized PostgreSQL data directory.
+Only A may host V1. The controller records the bound workload UID separately from the active writer attempt. It grants initialization once. If a stop reaches the agent before it ever records create intent, the agent can return that unused grant in its durable stop acknowledgment. A missing container alone proves nothing. Once creation may have begun, a successor must find the labeled volume, matching on-disk ownership marker and initialized PostgreSQL data directory.
+
+For a writer resize, the controller verifies that A can fit the requested resources after crediting only the writer being replaced. It holds the larger CPU and memory requirements of the old and new specs separately during retirement. The replacement gets first access to the released capacity in the same transaction. A resize can still require downtime because two writers cannot overlap.
 
 The [worker](../internal/worker/agent.go) serializes runtime actions and persists the stop before releasing capacity. A pending create with no inspectable result stays unresolved. The [Docker adapter](../internal/docker/inspect.go) checks actual mounts, including unexpected consumers. Stop acknowledgment follows removal and another inspection. Deleting a service name cannot transfer its volume to another UID.
 
@@ -85,4 +89,4 @@ The single-writer property assumes one trusted executor, intact journals and exc
 
 A restart loads the durable state with readiness cleared. A gap of six seconds without a successful commit also starts a fresh observation window. Agents get ten seconds to report before silence triggers replacement. This prevents the first returning agent from receiving every surviving peer’s work after a database stall. The proxy expires its cached evidence independently while SQL is unavailable.
 
-The current store retains 256 decision events. Receipts and workload tombstones persist for the life of the local cluster. The [design decisions](decisions.md) describe the cost of retaining these in one row.
+The current store retains 256 decision events. Receipts, retired boot IDs and workload tombstones persist for the life of the local cluster. The [design decisions](decisions.md) describe the cost of retaining these in one row.

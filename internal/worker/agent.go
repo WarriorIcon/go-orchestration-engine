@@ -18,6 +18,10 @@ type Instance struct {
 	Running, Created bool
 }
 
+// ErrCreateNotSubmitted is reserved for a local rejection before the container
+// create command ran. It makes no assertion about prior volume operations.
+var ErrCreateNotSubmitted = errors.New("container create not submitted")
+
 // Inspect returns an empty instance only after checking identity and all relevant mounts.
 type Runtime interface {
 	Inspect(context.Context, cluster.Assignment) (Instance, error)
@@ -168,7 +172,7 @@ func (a *Agent) reconcile(ctx context.Context, d cluster.Assignment) {
 	item := cluster.Observation{ID: d.ID, RuntimeID: rec.RuntimeID}
 	defer func() { a.publish(d, item) }()
 	if rec.Stopped != 0 {
-		item.Stopped, item.StopVersion = true, rec.Stopped
+		item.Stopped, item.StopVersion, item.UnusedGrant = true, rec.Stopped, rec.UnusedGrant
 		return
 	}
 	instance, err := a.runtime.Inspect(ctx, d)
@@ -199,9 +203,12 @@ func (a *Agent) reconcile(ctx context.Context, d cluster.Assignment) {
 			item.Error = "identity_blocked"
 			return
 		}
+		// Even a failed preflight may already have touched the volume. Only
+		// a pristine journal entry proves this grant was never exercised.
+		rec.UnusedGrant = d.Initialize && rec == (record{})
 		rec.Pending, rec.Stopped = "", d.StopVersion
 		if a.record(d, rec, false) {
-			item.Stopped, item.StopVersion = true, d.StopVersion
+			item.Stopped, item.StopVersion, item.UnusedGrant = true, d.StopVersion, rec.UnusedGrant
 		}
 		return
 	}
@@ -215,6 +222,12 @@ func (a *Agent) reconcile(ctx context.Context, d cluster.Assignment) {
 			return
 		}
 		id, err := a.runtime.Create(ctx, d)
+		if errors.Is(err, ErrCreateNotSubmitted) {
+			rec.Pending = "rejected"
+			a.record(d, rec, false)
+			item.Error = "identity_blocked"
+			return
+		}
 		if err != nil || id == "" {
 			return
 		}
@@ -227,12 +240,20 @@ func (a *Agent) reconcile(ctx context.Context, d cluster.Assignment) {
 		instance = Instance{ID: id, Created: true}
 	}
 	if instance.Created {
+		// A lost start reply may already have taken effect. Inspect first
+		// and report a still-unstarted ID to the controller's retry policy.
+		if rec.Pending == "start" {
+			item.Error = "start_failed"
+			return
+		}
 		rec.Pending = "start"
 		if !a.record(d, rec, true) {
 			return
 		}
-		// Inspect the exact ID on the next pass even if the reply is lost.
-		_ = a.runtime.Start(ctx, instance.ID)
+		// Even an error may be a lost reply. Resolve it on the next pass.
+		if err := a.runtime.Start(ctx, instance.ID); err != nil {
+			item.Error = "start_unconfirmed"
+		}
 		return
 	}
 	if !instance.Running {

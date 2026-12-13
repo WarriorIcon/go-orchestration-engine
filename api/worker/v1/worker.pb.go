@@ -196,15 +196,18 @@ func (x *Report) GetInventory() []*Observation {
 }
 
 type Observation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	RuntimeId     string                 `protobuf:"bytes,2,opt,name=runtime_id,json=runtimeId,proto3" json:"runtime_id,omitempty"`
-	Address       string                 `protobuf:"bytes,3,opt,name=address,proto3" json:"address,omitempty"`
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
-	Ready         bool                   `protobuf:"varint,5,opt,name=ready,proto3" json:"ready,omitempty"`
-	Stopped       bool                   `protobuf:"varint,6,opt,name=stopped,proto3" json:"stopped,omitempty"`
-	StopVersion   int64                  `protobuf:"varint,7,opt,name=stop_version,json=stopVersion,proto3" json:"stop_version,omitempty"`
-	Probe         int64                  `protobuf:"varint,8,opt,name=probe,proto3" json:"probe,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RuntimeId   string                 `protobuf:"bytes,2,opt,name=runtime_id,json=runtimeId,proto3" json:"runtime_id,omitempty"`
+	Address     string                 `protobuf:"bytes,3,opt,name=address,proto3" json:"address,omitempty"`
+	Error       string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	Ready       bool                   `protobuf:"varint,5,opt,name=ready,proto3" json:"ready,omitempty"`
+	Stopped     bool                   `protobuf:"varint,6,opt,name=stopped,proto3" json:"stopped,omitempty"`
+	StopVersion int64                  `protobuf:"varint,7,opt,name=stop_version,json=stopVersion,proto3" json:"stop_version,omitempty"`
+	Probe       int64                  `protobuf:"varint,8,opt,name=probe,proto3" json:"probe,omitempty"`
+	// A certified stop can return the first initialization grant only if
+	// the agent never recorded intent to create the volume or container.
+	UnusedGrant   bool `protobuf:"varint,9,opt,name=unused_grant,json=unusedGrant,proto3" json:"unused_grant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -293,6 +296,13 @@ func (x *Observation) GetProbe() int64 {
 		return x.Probe
 	}
 	return 0
+}
+
+func (x *Observation) GetUnusedGrant() bool {
+	if x != nil {
+		return x.UnusedGrant
+	}
+	return false
 }
 
 type Plan struct {
@@ -594,7 +604,7 @@ const file_api_worker_v1_worker_proto_rawDesc = "" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x1a\n" +
 	"\bsequence\x18\x03 \x01(\x03R\bsequence\x12\x18\n" +
 	"\aapplied\x18\x04 \x01(\x03R\aapplied\x12B\n" +
-	"\tinventory\x18\x05 \x03(\v2$.orchestration.worker.v1.ObservationR\tinventory\"\xd5\x01\n" +
+	"\tinventory\x18\x05 \x03(\v2$.orchestration.worker.v1.ObservationR\tinventory\"\xf8\x01\n" +
 	"\vObservation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -604,7 +614,8 @@ const file_api_worker_v1_worker_proto_rawDesc = "" +
 	"\x05ready\x18\x05 \x01(\bR\x05ready\x12\x18\n" +
 	"\astopped\x18\x06 \x01(\bR\astopped\x12!\n" +
 	"\fstop_version\x18\a \x01(\x03R\vstopVersion\x12\x14\n" +
-	"\x05probe\x18\b \x01(\x03R\x05probe\"\xb1\x01\n" +
+	"\x05probe\x18\b \x01(\x03R\x05probe\x12!\n" +
+	"\funused_grant\x18\t \x01(\bR\vunusedGrant\"\xb1\x01\n" +
 	"\x04Plan\x12\x12\n" +
 	"\x04node\x18\x01 \x01(\tR\x04node\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x1a\n" +

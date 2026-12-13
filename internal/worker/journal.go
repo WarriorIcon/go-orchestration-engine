@@ -14,9 +14,10 @@ import (
 )
 
 type record struct {
-	RuntimeID string
-	Pending   string
-	Stopped   int64
+	RuntimeID   string
+	Pending     string
+	Stopped     int64
+	UnusedGrant bool
 }
 
 type journal struct {

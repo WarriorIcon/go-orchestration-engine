@@ -19,6 +19,7 @@ import (
 
 var (
 	serviceName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	fieldName   = regexp.MustCompile(`^[a-z]+$`)
 	errReplay   = errors.New("already committed")
 )
 
@@ -93,6 +94,7 @@ func mutate(w http.ResponseWriter, r *http.Request, store Store) {
 			status = http.StatusOK
 		}
 		action := "Accepted"
+		previousCount := item.Spec.Replicas
 		if r.Method == http.MethodDelete {
 			if len(body) != 0 {
 				return &rejection{400, "delete takes no body"}
@@ -111,14 +113,33 @@ func mutate(w http.ResponseWriter, r *http.Request, store Store) {
 				if volume == nil || (volume.UID != "" && volume.UID != item.UID) {
 					return &rejection{409, "volume unavailable or already bound"}
 				}
+				budgetChanged := spec.CPU != item.Spec.CPU || spec.Memory != item.Spec.Memory
+				if owner := s.Allocations[volume.Owner]; owner != nil && owner.Action == cluster.Stop && budgetChanged {
+					return &rejection{409, "wait for the current writer stop before changing its resource budget"}
+				}
 				volume.UID = item.UID
 			}
 			item.Spec = spec
+			for i := range item.WebSlots {
+				if i > spec.Replicas {
+					delete(item.WebSlots, i)
+				}
+			}
 		}
 		now := time.Now().UTC()
 		item.Generation++
-		item.Paused, item.Sleeping, item.Failures, item.LastDemand = false, false, 0, now
-		item.RetryAfter = time.Time{}
+		// Scale changes demand. Only a full replacement authorizes retrying
+		// a paused revision or resetting its failure budget.
+		if r.Method == http.MethodPut {
+			item.Paused, item.Failures, item.RetryAfter = false, 0, time.Time{}
+			for i, slot := range item.WebSlots {
+				slot.Failures, slot.RetryAfter = 0, time.Time{}
+				item.WebSlots[i] = slot
+			}
+		}
+		if r.Method != http.MethodPatch || item.Spec.Replicas != previousCount {
+			item.Sleeping, item.LastDemand = false, now
+		}
 		s.Workloads[item.UID] = item
 		s.Record(now, item.UID, action, fmt.Sprintf("%s generation %d", name, item.Generation), "")
 		accepted = acceptance{item.UID, item.Generation}
@@ -142,9 +163,35 @@ func mutate(w http.ResponseWriter, r *http.Request, store Store) {
 	writeJSON(w, status, accepted)
 }
 
+// The standard struct decoder matches case-insensitively and lets a later
+// field replace an earlier value. Check the keys before decoding the flat spec.
+func uniqueFields(body []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(body))
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		tok, err := d.Token()
+		key, ok := tok.(string)
+		if err != nil || !ok || !fieldName.MatchString(key) || seen[key] {
+			return false
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func decodeSpec(name string, body []byte, method string, current cluster.Spec) (cluster.Spec, error) {
 	// Omitting replicas must never implicitly scale a running service to zero.
 	spec := cluster.Spec{Replicas: -1}
+	if !uniqueFields(body) {
+		return spec, &rejection{400, "expected a JSON object with unique lowercase field names"}
+	}
 	decode := json.NewDecoder(bytes.NewReader(body))
 	decode.DisallowUnknownFields()
 	if method == http.MethodPatch {

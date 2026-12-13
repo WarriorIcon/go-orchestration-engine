@@ -60,11 +60,42 @@ type assignment struct {
 
 type status struct {
 	UID, Name, Reason, Tag string
+	Availability           string
 	Generation, Observed   int64
 	Spec                   cluster.Spec
 	Paused, Sleeping       bool
 	Ready, Serving         int
 	Assignments            []assignment
+}
+
+// Reason describes the last reconciliation. Availability also accounts for
+// expiring evidence when the store is offline and that decision cannot change.
+func availability(v status) string {
+	if v.Spec.Replicas == 0 || v.Sleeping {
+		if len(v.Assignments) > 0 {
+			return "Retiring"
+		}
+		if v.Sleeping {
+			return "Sleeping"
+		}
+		return "Stopped"
+	}
+	count := v.Ready
+	if v.Spec.Kind == cluster.Web {
+		count = v.Serving
+	}
+	switch {
+	case count == 0 && v.Spec.Kind == cluster.Writer && len(v.Assignments) > 0:
+		// An unreachable writer can still accept SQL. Unlike a missing HTTP
+		// route, a lack of evidence cannot prove the service is unavailable.
+		return "Unknown"
+	case count == 0:
+		return "Unavailable"
+	case count < v.Spec.Replicas:
+		return "Degraded"
+	default:
+		return "Available"
+	}
 }
 
 func age(last, now time.Time) *int64 {
@@ -107,6 +138,7 @@ func statusOf(s *cluster.State, w *cluster.Workload, now time.Time) status {
 			v.Serving++
 		}
 	}
+	v.Availability = availability(v)
 	return v
 }
 
@@ -144,8 +176,9 @@ func dashboard(w http.ResponseWriter, s *cluster.State, now time.Time) {
 		a := s.Allocations[id]
 		view.Assignments = append(view.Assignments, describe(s, a, now))
 		if n := view.Workers[a.Node]; n != nil {
-			n.UsedCPU += a.Spec.CPU
-			n.UsedMemory += a.Spec.Memory
+			cpu, memory := a.Reserved()
+			n.UsedCPU += cpu
+			n.UsedMemory += memory
 		}
 	}
 	var html bytes.Buffer

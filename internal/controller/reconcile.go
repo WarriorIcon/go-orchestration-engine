@@ -50,6 +50,9 @@ type reconciler struct {
 func (r reconciler) workload(allocations []*cluster.Allocation) string {
 	w := r.w
 	if w.Deleted || w.Sleeping || w.Spec.Replicas == 0 {
+		if w.Deleted || w.Spec.Replicas == 0 {
+			w.WebSlots = nil
+		}
 		for _, a := range allocations {
 			r.stop(a, "NoLongerDesired")
 		}
@@ -111,12 +114,15 @@ func (r reconciler) writer(allocations []*cluster.Allocation) string {
 	if a.Observation.Error != "" {
 		return "Blocked:WriterIdentity"
 	}
-	if !matches(a, w) {
-		r.stop(a, "WriterSpecChanged")
-		return "Retiring"
-	}
 	if r.s.Workers[a.Node].Drain {
 		return "Blocked:VolumePinned"
+	}
+	if !matches(a, w) {
+		if !r.holdResize(a) {
+			return "Pending:ResizeCapacity"
+		}
+		r.stop(a, "WriterSpecChanged")
+		return "Retiring"
 	}
 	if r.ready(a) {
 		return "Ready"
@@ -142,11 +148,14 @@ func (r reconciler) failure(a *cluster.Allocation) {
 		w.Paused = true
 		return
 	}
-	// Stable jitter keeps retries separated and a simulated trace replayable.
+	w.RetryAfter = r.now.Add(retryDelay(a.ID, w.Failures))
+}
+
+// Stable jitter keeps retries separated and a simulated trace replayable.
+func retryDelay(id string, failures int) time.Duration {
 	h := fnv.New32a()
-	h.Write([]byte(a.ID))
-	delay := (time.Second << (w.Failures - 1)) + time.Duration(h.Sum32()%1000)*time.Millisecond
-	w.RetryAfter = r.now.Add(delay)
+	h.Write([]byte(id))
+	return (time.Second << (failures - 1)) + time.Duration(h.Sum32()%1000)*time.Millisecond
 }
 
 func (r reconciler) fresh(node string) bool {

@@ -15,6 +15,8 @@ const schema = buildSchema(`
     tag: String!
     replicas: Int!
     ready: Int!
+    availability: String!
+    "Most recent controller decision, which can outlive the readiness evidence."
     reason: String!
   }
   type Acceptance { uid: ID!, generation: Int! }
@@ -77,6 +79,7 @@ function resolvers(caller: Caller, controllers: ReadonlyMap<string, Controller>)
       return {
         uid: data.UID, generation: data.Generation, tag: data.Tag,
         replicas: (data.Spec as { replicas: number }).replicas, ready: data.Ready,
+        availability: data.Availability,
         reason: reasons.has(reason) ? reason : "Unknown",
       };
     },

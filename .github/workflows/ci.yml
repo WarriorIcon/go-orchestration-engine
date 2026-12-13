@@ -15,5 +15,6 @@ jobs:
       - run: make generate
       - run: git diff --exit-code -- api/worker/v1
       - run: make test
+      - run: make lifecycle
       - run: make sim && make compare && make vm
       - run: make product

@@ -49,7 +49,7 @@ func Report(s *cluster.State, r cluster.Report, now time.Time) error {
 		if a.Action == cluster.Stop {
 			identityMatches := a.Observation.RuntimeID == "" || o.RuntimeID == a.Observation.RuntimeID
 			if identityMatches && o.Stopped && !o.Ready && o.Error == "" && o.StopVersion == a.StopVersion && r.Applied >= a.StopVersion {
-				release(s, a, now)
+				release(s, a, o, now)
 			}
 			continue
 		}
@@ -85,11 +85,16 @@ func observe(a *cluster.Allocation, o cluster.Observation, now time.Time) {
 	a.Observation = o
 }
 
-func release(s *cluster.State, a *cluster.Allocation, now time.Time) {
+func release(s *cluster.State, a *cluster.Allocation, stop cluster.Observation, now time.Time) {
 	if a.Spec.Kind == cluster.Writer {
 		v := s.Volumes[a.Spec.Volume]
 		if v == nil || v.UID != a.UID || v.Owner != a.ID || v.Home != a.Node {
 			return
+		}
+		// Only a journaled, unused first grant may be returned. Mere absence
+		// of a container or a legacy acknowledgment cannot authorize a new disk.
+		if a.Initialize && stop.UnusedGrant && stop.RuntimeID == "" && a.Observation.RuntimeID == "" {
+			v.Initialized = false
 		}
 		v.Owner = ""
 	}

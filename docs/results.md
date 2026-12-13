@@ -12,8 +12,10 @@ These observations are from a Linux amd64 Ubuntu WSL 2 environment with 12 visib
 | Isolated integration baseline | 12.394 s | 119 | 0 |
 | Isolated integration with grouped reports | 12.115 s | 116 | 0 |
 | Repeated demo after resetting web placement | 12.170 s | 119 | 0 |
+| Isolated integration with per-slot recovery | 12.449 s | 122 | 0 |
+| Live demo captured in the README | 12.483 s | 122 | 0 |
 
-The first two runs preceded grouped reports. The final two shared the host with other local verification work. Do not infer a causal change in recovery speed. These samples are insufficient for a reliable tail percentile. The HTTP loop is sequential and can issue fewer probes during slow responses.
+The first two runs preceded grouped reports. Several runs shared the host with other verification work. Do not infer a causal change in recovery speed. These samples are insufficient for a reliable tail percentile. The HTTP loop is sequential and can issue fewer probes during slow responses.
 
 The original writer committed a second marker while the controller reported it unreachable. The returning worker reported the same runtime. A controlled replacement then read both markers. The isolated test also required Docker to report the original writer’s exit followed by exactly one replacement start in the measured interval.
 
@@ -22,6 +24,12 @@ The original writer committed a second marker while the controller reported it u
 - One integration run sent 336 successful requests during a healthy rollout and 336 while a deliberately unready candidate was rejected. None returned the broken revision. The controller paused it and the harness restored the healthy specification.
 - Pausing the separate control database for 11 seconds caused the proxy to return 503 after evidence expired. The original runtime IDs were still selected after resynchronization. A controller restart also retained the workload marker.
 - In one `make wake` trial, 100 concurrent GETs caused one new attempt. The 32 admitted calls succeeded. The other 68 received 503 with `Retry-After`. A follow-up GET confirmed service after 3.941 seconds measured from burst start. This includes the wait for all outcomes and follow-up verification.
+
+## Process recovery and shutdown
+
+A controller crash exposed a gap in shutdown. With the controller gone, the original script returned success while two HTTP replicas and the writer were still running. Rebuilding the echo image then changed its ID, so the agents correctly refused to adopt the old containers.
+
+`make lifecycle` repeats the failure on an isolated stack. Recovering the controller and worker A preserved all three container IDs. A second controller loss followed by shutdown left zero managed containers and no V1 mounts. On the next run a deliberately invalid image record made shutdown fail. Restoring the record and retrying rejoined the missing agent and completed the drain. The experiment uses the same host and intact worker journals throughout.
 
 ## Grouping worker reports
 

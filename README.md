@@ -31,7 +31,7 @@ Worker A stops reporting over gRPC while its containers keep running. The contro
 
 ![The control connection to A has failed. Two web replicas on B serve requests while the controller retains the original writer on A.](docs/dashboard.png)
 
-*Captured during a live partition drill. A still has its CPU and memory reserved. Its old web copy has a pending stop request. The database’s zero ready count describes what the controller can verify.*
+*Captured during a live partition drill. A still has its CPU and memory reserved. Its old web copy has a pending stop request. The writer shows `Unknown` because the controller cannot verify its readiness while SQL writes continue.*
 
 The drill checks HTTP traffic throughout the outage, confirms the original writer returns with the same runtime ID, then restarts it and verifies both the pre-outage and mid-outage writes. The echo service has no database dependency.
 
@@ -55,6 +55,7 @@ Run the live experiments on a trusted development machine with Docker access and
 | Command | What to look for |
 | --- | --- |
 | `make test` | Formatting, dependency checks, vet, uncached race tests and an isolated Docker suite. Includes a control database interruption and controller restart. |
+| `make lifecycle` | Recover a missing controller and worker in an isolated stack, check that runtime IDs survive, then verify shutdown and retry after a failed drain. |
 | `make compare` | Three scheduling policies on the same seeded workload trace. Compare deadline misses and placement concentration. |
 | `make rollout` | With the demo running, roll a healthy revision, reject a failing candidate under traffic and restore the healthy specification. |
 | `make wake` | With the demo running, leave HTTP idle for a minute. Send 100 requests to one sleeping service and account for each response. |

@@ -56,6 +56,42 @@ func get(p *Proxy) *httptest.ResponseRecorder {
 	return out
 }
 
+func TestInterleavedServicesRotateIndependently(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	f := demo(strings.TrimPrefix(server.URL, "http://"))
+	s := f.Snapshot()
+	s.Workloads["u"].Spec.Replicas = 2
+	s.Workloads["u"].Spec.Sleep = false
+	s.Workloads["v"] = &cluster.Workload{UID: "v", Name: "other", Spec: s.Workloads["u"].Spec}
+	for id, uid := range map[string]string{"two": "u", "three": "v", "four": "v"} {
+		a := *s.Allocations["one"]
+		a.ID, a.UID, a.Observation.ID = id, uid, id
+		s.Allocations[id] = &a
+	}
+	p := New(f)
+	for range 4 {
+		for _, tc := range []struct{ path, want string }{
+			{"/", "one"}, {"/other", "four"}, {"/web", "two"}, {"/other", "three"},
+		} {
+			out := httptest.NewRecorder()
+			p.ServeHTTP(out, httptest.NewRequest("GET", tc.path, nil))
+			if got := out.Header().Get("X-Allocation-ID"); got != tc.want || out.Code != 200 {
+				t.Fatalf("%s reached %q (%d), want %q", tc.path, got, out.Code, tc.want)
+			}
+		}
+	}
+	s.Workloads["v"].Deleted = true
+	if err := p.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.next["v"]; ok {
+		t.Fatal("retained cursor for retired workload")
+	}
+}
+
 func TestRouteRequiresFreshSelectionAndLoopback(t *testing.T) {
 	s := demo("127.0.0.1:1234").Snapshot()
 	a := s.Allocations["one"]

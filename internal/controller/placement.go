@@ -20,8 +20,9 @@ func (r reconciler) reserveRevision(slot int, selected bool, home string, spec c
 	for _, a := range s.Allocations {
 		// Even retired, unreachable and unready processes still reserve capacity.
 		u := used[a.Node]
-		u.CPU += a.Spec.CPU
-		u.Memory += a.Spec.Memory
+		cpu, memory := a.Reserved()
+		u.CPU += cpu
+		u.Memory += memory
 		used[a.Node] = u
 		if a.UID == w.UID && a.Action == cluster.Run {
 			copies[a.Node]++
@@ -59,4 +60,24 @@ func (r reconciler) reserveRevision(slot int, selected bool, home string, spec c
 	s.Workers[id].Version++
 	s.Record(r.now, w.UID, "reserve", id, a.ID)
 	return a, ""
+}
+
+// holdResize protects both the running writer and its successor until stop
+// confirmation. Reconcile places the pinned writer first in the release transaction.
+func (r reconciler) holdResize(a *cluster.Allocation) bool {
+	node := r.s.Workers[a.Node]
+	cpu, memory := node.CPU, node.Memory
+	for _, other := range r.s.Allocations {
+		if other.Node == a.Node && other.ID != a.ID {
+			c, m := other.Reserved()
+			cpu -= c
+			memory -= m
+		}
+	}
+	spec := r.w.Spec
+	if cpu < spec.CPU || memory < spec.Memory {
+		return false
+	}
+	a.HoldCPU, a.HoldMemory = spec.CPU, spec.Memory
+	return true
 }

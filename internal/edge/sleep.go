@@ -28,6 +28,11 @@ func (p *Proxy) Tick(ctx context.Context) error {
 	p.mu.Lock()
 	now := time.Now()
 	s := p.store.Snapshot()
+	for uid := range p.next {
+		if w := s.Workloads[uid]; w == nil || w.Deleted {
+			delete(p.next, uid)
+		}
+	}
 	w := s.Find("web")
 	if !canSleep(w) || w.Sleeping || p.active != 0 || p.waiting != 0 || p.changing ||
 		now.Sub(p.lastDemand) < idlePeriod || now.Sub(w.LastDemand) < idlePeriod {

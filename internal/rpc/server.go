@@ -50,6 +50,16 @@ func (s *Server) Register(ctx context.Context, r *pb.Registration) (*pb.Session,
 			return errors.New("unknown worker")
 		}
 		if w.BootID != r.BootId {
+			// A delayed retry from a retired process cannot evict a live session.
+			if w.RetiredBoots[r.BootId] {
+				return status.Error(codes.FailedPrecondition, "retired boot identity")
+			}
+			if w.BootID != "" {
+				if w.RetiredBoots == nil {
+					w.RetiredBoots = make(map[string]bool)
+				}
+				w.RetiredBoots[w.BootID] = true
+			}
 			w.Session = rand.Text()
 			w.BootID = r.BootId
 			w.Sequence = 0
@@ -65,6 +75,9 @@ func (s *Server) Register(ctx context.Context, r *pb.Registration) (*pb.Session,
 		out.Id = w.Session
 		return nil
 	})
+	if status.Code(err) == codes.FailedPrecondition {
+		return nil, err
+	}
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "registration unavailable")
 	}

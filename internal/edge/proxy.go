@@ -26,14 +26,14 @@ type Store interface {
 type Proxy struct {
 	store           Store
 	mu              sync.Mutex
-	next            uint64
+	next            map[string]uint64
 	active, waiting int
 	changing        bool
 	lastDemand      time.Time
 }
 
 func New(store Store) *Proxy {
-	return &Proxy{store: store, lastDemand: time.Now()}
+	return &Proxy{store: store, next: make(map[string]uint64), lastDemand: time.Now()}
 }
 
 // Fresh requires at least one inventory in this session since controller startup.
@@ -63,7 +63,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The demo supports read-only echo requests. Never queue or retry a write.
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
-		http.Error(w, "only GET is supported", 405)
+		http.Error(w, "only GET is supported", http.StatusMethodNotAllowed)
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/")
@@ -73,7 +73,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s, a := p.admit(r.Context(), name)
 	if a == nil {
 		w.Header().Set("Retry-After", "1")
-		http.Error(w, "no ready target", 503)
+		http.Error(w, "no ready target", http.StatusServiceUnavailable)
 		return
 	}
 	if name == "web" {
@@ -97,7 +97,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		},
 		Transport: transport,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			http.Error(w, "selected target unavailable", 502)
+			http.Error(w, "selected target unavailable", http.StatusBadGateway)
 		},
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
@@ -119,8 +119,9 @@ func (p *Proxy) choose(s *cluster.State, w *cluster.Workload, now time.Time) *cl
 		return nil
 	}
 	slices.Sort(ids)
-	id := ids[p.next%uint64(len(ids))]
-	p.next++
+	// Interleaved requests to a different service must not consume our turn.
+	id := ids[p.next[w.UID]%uint64(len(ids))]
+	p.next[w.UID]++
 	return s.Allocations[id]
 }
 

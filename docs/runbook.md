@@ -28,6 +28,10 @@ Open the printed dashboard URL with the username `operator` and the locally gene
 
 Reads support Basic or Bearer authentication except for metrics, which require Bearer. All mutations require a bearer token and an `Idempotency-Key`. A new spec returns 201, a successful edit or retirement returns 200. The response identifies the committed intent. Check status to see what actually serves. A missing precondition returns 428, a stale tag returns 412 and reuse of a key for another request returns 409. On an uncertain result, retry the exact original method, body, tag and key.
 
+`Availability` reflects current route or writer readiness at read time. `Reason` records the controller's last decision. During a store interruption, the last decision may still read `Serving` even after the route has expired. Check `Availability` and the `Serving` count for current HTTP capacity. A writer with an outstanding assignment and no fresh proof of readiness shows `Unknown`. It could still be accepting writes.
+
+Use unique lowercase JSON fields. A scale-only PATCH preserves an existing rollout pause and retry budget. A full PUT explicitly retries the specification. If a rollout drill loses contact during cleanup, inspect the current UID, tag and revision before reapplying the healthy specification. Avoid overwriting concurrent operator changes.
+
 ### Try an independent service
 
 The following creates a small stateless service. Run it with the variables loaded above. Use one request ID for this intent and save the returned tag.
@@ -57,6 +61,8 @@ The web catalog allows `v1`, `v2` and `broken`. These model different deployment
 
 | Signal | First check | Safe response |
 | --- | --- | --- |
+| `Pending:ResizeCapacity` | Compare the requested CPU and memory with reservations on A. | Keep the existing writer running. Free capacity or reduce the request. Once the stop begins, wait for the successor before editing its budget again. |
+| `Pending:RecoveryPaused` | Inspect the last serving revision and worker errors after five failed recoveries. | Correct the underlying failure, then PUT the known working specification with the current tag and a new request key. |
 | `Blocked:WriterUnreachable` | Compare the last report from A, V1 owner and immutable runtime ID. | Restore A’s control path. Require matching inventory, a fresh SQL probe and a marker read before declaring recovery. |
 | Unexpected V1 mounts or missing journal | Inspect labels, the named volume, pending operations and the prior worker journal. | Quiesce the test client. Preserve the evidence and stop issuing new starts. Keep the claim while identity is uncertain. |
 | Web replicas below target for 25 s | Compare worker age, both resource budgets, selected attempts and candidate probe status. | Restore connectivity or capacity. For a paused rollout, reapply the last working spec using a fresh tag and key. Confirm the actual revision on both routes. |
@@ -67,10 +73,13 @@ Use `docker ps -a --filter "label=orch.run=$RUN_ID"` for managed containers and 
 
 ## Lifecycle
 
-- `make restart` restarts the control process. The proxy is unavailable while it restarts. The command waits for the default two web replicas and writer. Inspect status directly when operating a custom goal.
+- `make up` builds a cleanly stopped stack. During an active run it rejoins missing processes with the existing binaries, image IDs and worker journals. Use it to retry an interrupted startup or recover a dead worker. To use a newer build, complete `make down` first.
+- `make restart` restarts the control process and rejoins missing agents. The proxy is unavailable while it restarts. The command waits for the default two web replicas and writer. Inspect status directly when operating a custom goal.
 - `make demo` deliberately restarts the writer after verifying adoption. Restoring the web baseline before a repeat can temporarily take the demo web replica count to zero.
 - `make rollout` keeps the most recent healthy revision after rejecting the broken one. `make wake` temporarily sets the default web workload to one replica and enables idle sleep. Keep background HTTP checks off while waiting for sleep.
-- `make down` requests a stop for every managed attempt, waits for confirmation and leaves the spec, volumes and local journals in place. Keep the checkout’s `.lab/demo` directory with the retained data. An uncertain stop should be investigated before trying again.
+- `make down` suspends scheduling, recovers missing processes, requests a stop for every managed attempt and waits for confirmation. It checks Docker for remaining run-owned containers and V1 mounts before reporting success. Keep the checkout’s `.lab/demo` directory with both retained volumes. A clean shutdown preserves the spec and worker journals.
+- If shutdown fails, preserve `.lab/demo/images`, the suspension marker and all journals. Compare the recorded image IDs with the running containers. Check the metadata volume and worker logs. After correcting the issue, retry `make down`. A missing identity record or unexpected mount requires inspection before rebuilding anything.
 - `make test` allocates separate ports, credentials, a unique Compose project, workload network and labeled containers. Its exit handler cleans up the test’s Docker resources. Local test logs stay under the ignored `.lab/` directory.
+- `make lifecycle` runs a separate disposable stack through controller and worker loss, shutdown, retained-volume reuse and a deliberately invalid image record. The test checks that adoption preserves the original runtime IDs and a failed shutdown can be retried.
 
 For handoff, record the run time, affected workload UID, desired generation, last accepted report, held claims, most recent verified write, actions taken, outstanding uncertainty and the next owner. Never infer data loss from missing readiness alone.

@@ -12,7 +12,7 @@ The scheduler accepts a snapshot and returns a worker or rejection reason. The c
 
 All three workers share one PostgreSQL row. An update owns the row through validation, resource accounting, mutation and commit. A controller term rejects a superseded writer. Readers use a published immutable snapshot, so serving traffic requires no SQL request. Retrying a lost acknowledgment starts by reading the actual durable state.
 
-**Cost.** Every commit rewrites a growing JSON document. Storage serializes even independent workers. One-second clock ticks also write a snapshot. Keeping replay receipts and tombstones forever is appropriate only for small, trusted experiments.
+**Cost.** Every commit rewrites a growing JSON document. Storage serializes even independent workers. One-second clock ticks also write a snapshot. Keeping replay receipts, retired boot IDs and tombstones forever is appropriate only for small, trusted experiments. A larger system could replace the boot history with a durable monotonic worker incarnation number.
 
 **Revisit when** a trace misses its RPC budget, receipt growth dominates or unrelated clusters contend. Measure database wait, serialization cost and bytes written. Introduce explicit receipt retention with a documented retry horizon. Partition first by cluster. If one cluster still dominates, move reports into per-worker rows and reserve resources under a consistent transactional lock order.
 

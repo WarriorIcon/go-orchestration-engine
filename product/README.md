@@ -33,10 +33,12 @@ In that shell, query the product endpoint using the separate product credential.
 curl --silent --show-error http://127.0.0.1:17770/graphql \
   -H "Authorization: Bearer $PRODUCT_TOKEN" \
   -H 'Content-Type: application/json' \
-  --data '{"query":"{ workload(projectID: \"local\", name: \"web\") { uid generation tag replicas ready reason } }"}'
+  --data '{"query":"{ workload(projectID: \"local\", name: \"web\") { uid generation tag replicas ready availability reason } }"}'
 ```
 
-Send the following operation to the same endpoint with GraphQL variables. Pass the returned `tag` unchanged, including its quotes. Use the same request ID when retrying the same intent. Use a new request ID when editing a refreshed version. The mutation changes the running demo. Restore its original replica count before a failure drill.
+Read `availability` for current coverage and `reason` for the last controller decision. If the store stalls, the last decision may still be `Serving` after both routes expire and availability becomes `Unavailable`. During a surge, `ready` includes healthy copies that are draining or waiting for selection.
+
+Send the following operation to the same endpoint with GraphQL variables. Pass the returned `tag` unchanged, including its quotes. Use the same request ID when retrying the same intent. Use a new request ID when editing a refreshed version. Scaling preserves a paused rollout and its retry budget. A full operator PUT explicitly authorizes a retry. The mutation changes the running demo. Restore its original replica count before a failure drill.
 
 ```graphql
 mutation Scale($tag: String!, $count: Int!, $request: ID!) {

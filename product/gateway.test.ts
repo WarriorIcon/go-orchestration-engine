@@ -8,7 +8,7 @@ import test from "node:test";
 import { gateway, type Controller } from "./gateway.ts";
 
 const query = `query ($project: ID!) {
-  workload(projectID: $project, name: "web") { uid generation tag replicas ready reason }
+  workload(projectID: $project, name: "web") { uid generation tag replicas ready availability reason }
 }`;
 const mutation = `mutation ($project: ID!, $n: Int!, $tag: String!, $request: ID!) {
   scaleWorkload(projectID: $project, name: "web", replicas: $n,
@@ -72,6 +72,8 @@ test("membership is checked before reads, conditional scale and replay", { timeo
   assert.equal(before.generation, 1);
   assert.equal(before.replicas, 2);
   assert.equal(before.ready, 0);
+  assert.equal(before.availability, "Unavailable");
+  assert.equal(before.reason, "Pending");
   const scale = { project: "north", n: 1, tag: before.tag, request: "r1" };
   await t.test("lost acknowledgment returns one accepted generation", async () => {
     await call("alice", mutation, scale); // Intentionally discard the first result.

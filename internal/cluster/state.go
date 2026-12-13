@@ -33,11 +33,23 @@ type Workload struct {
 	Reason                    string
 	Failures                  int
 	NextAttempt               int64
+	WebSlots                  map[int]WebSlot `json:",omitempty"`
+}
+
+// WebSlot retains the last serving revision across removal of its allocation.
+// Its retry budget belongs to recovery, independent of a failed rollout.
+type WebSlot struct {
+	Allocation string
+	Spec       Spec
+	Generation int64
+	Failures   int
+	RetryAfter time.Time
 }
 
 type Worker struct {
 	ID, Session       string
-	BootID            string `json:",omitempty"`
+	BootID            string          `json:",omitempty"`
+	RetiredBoots      map[string]bool `json:",omitempty"`
 	CPU, Memory       int
 	Drain             bool
 	LastSeen          time.Time
@@ -58,6 +70,7 @@ type Assignment struct {
 type Observation struct {
 	ID, RuntimeID, Address, Error string
 	Ready, Stopped                bool
+	UnusedGrant                   bool
 	StopVersion                   int64
 	Probe                         int64
 }
@@ -67,6 +80,13 @@ type Allocation struct {
 	Observation              Observation
 	Selected                 bool
 	Created, Fresh, Draining time.Time
+	HoldCPU, HoldMemory      int
+}
+
+// Reserved includes any extra resources held for a pinned writer's successor.
+// The original assignment remains immutable until the worker confirms its stop.
+func (a *Allocation) Reserved() (cpu, memory int) {
+	return max(a.Spec.CPU, a.HoldCPU), max(a.Spec.Memory, a.HoldMemory)
 }
 
 type Report struct {

@@ -129,6 +129,10 @@ func TestSessionRotationAndWrongWorker(t *testing.T) {
 	if err != nil || current.Id == previous.Id {
 		t.Fatal("agent restart reused session")
 	}
+	delayed := &pb.Registration{Node: "A", BootId: "first-boot-id-0001"}
+	if _, err := server.Register(ctx, delayed); status.Code(err) != codes.FailedPrecondition || store.Workers["A"].Session != current.Id {
+		t.Fatal("retired registration displaced the new session")
+	}
 	msg := &pb.Report{Node: "A", Session: previous.Id, Sequence: 2}
 	if _, err = server.Sync(ctx, msg); status.Code(err) != codes.FailedPrecondition {
 		t.Fatal(err)
@@ -155,7 +159,10 @@ func TestCodecPreservesIdentity(t *testing.T) {
 	if !reflect.DeepEqual(p, decodePlan(encodePlan(p))) {
 		t.Fatal("plan changed in transit")
 	}
-	r := cluster.Report{Node: "A", Session: "s", Sequence: 21, Applied: 42, Inventory: []cluster.Observation{{ID: "a1", RuntimeID: "container", Stopped: true, StopVersion: 42, Probe: 18}}}
+	r := cluster.Report{Node: "A", Session: "s", Sequence: 21, Applied: 42, Inventory: []cluster.Observation{
+		{ID: "a1", RuntimeID: "container", Stopped: true, StopVersion: 42, Probe: 18},
+		{ID: "a2", Stopped: true, StopVersion: 41, UnusedGrant: true},
+	}}
 	if !reflect.DeepEqual(r, decodeReport(encodeReport(r))) {
 		t.Fatal("report changed in transit")
 	}

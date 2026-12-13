@@ -90,11 +90,11 @@ func TestVolumeNeverReinitialized(t *testing.T) {
 			return "", nil
 		}
 	}
-	if _, err := r.Create(t.Context(), d); err == nil {
+	if _, err := r.Create(t.Context(), d); !errors.Is(err, worker.ErrCreateNotSubmitted) {
 		t.Fatal("replaced absent volume")
 	}
 	d.Initialize = true
-	if _, err := r.Create(t.Context(), d); err == nil {
+	if _, err := r.Create(t.Context(), d); !errors.Is(err, worker.ErrCreateNotSubmitted) {
 		t.Fatal("reinitialized an existing volume")
 	}
 }

@@ -29,6 +29,9 @@ message Observation {
   bool stopped = 6;
   int64 stop_version = 7;
   int64 probe = 8;
+  // A certified stop can return the first initialization grant only if
+  // the agent never recorded intent to create the volume or container.
+  bool unused_grant = 9;
 }
 message Plan {
   string node = 1;

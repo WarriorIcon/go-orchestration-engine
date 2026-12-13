@@ -9,6 +9,12 @@
 *.key
 *.p12
 *.pfx
+.npmrc
+id_ed25519
+id_rsa
+*service-account*.json
+*service_account*.json
+*.local.html
 .secrets/
 secrets/
 credentials*.json

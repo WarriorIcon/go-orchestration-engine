@@ -22,6 +22,6 @@ Introduce each handwritten Go file with one sentence describing its responsibili
 ## Before a pull request
 
 1. Add focused tests next to the behavior. Use explicit times for scheduling and a fake runtime for ambiguous outcomes. Keep cross-process tests behind the integration build tag.
-2. Run `make unit` to check formatting, module integrity, the dependency graph, vet and uncached race tests. Run `make test` for the isolated Docker suite.
+2. Run `make unit` to check formatting, module integrity, the dependency graph, vet and uncached race tests. Run `make test` for the isolated Docker suite and `make lifecycle` for process recovery and shutdown.
 3. Run `make product` for GraphQL changes. See [infrastructure checks](zarf/gcp/README.md) before changing host provisioning. For load-sensitive changes include both failure counts and timing under the same offered load.
 4. Review `git status --short --untracked-files=all` and the staged diff. Keep generated bindings, `go.sum` and dependency lockfiles together with their inputs. Exclude runtime state, secrets, provider plans and raw test artifacts.
