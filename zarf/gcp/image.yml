@@ -1,0 +1,95 @@
+# Bake a pinned runtime and verified worker into an unenrolled Debian image builder.
+---
+- name: Prepare an orchestration worker image
+  hosts: orchestration_image_builders
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  pre_tasks:
+    - name: Require an explicitly selected Debian builder and pinned release inputs
+      ansible.builtin.assert:
+        that:
+          - disposable_builder | default(false) | bool
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.architecture == 'x86_64'
+          - docker_package_version | default('') is match('^[0-9][0-9a-zA-Z.+:~-]+$')
+          - worker_sha256 | default('') is match('^[0-9a-f]{64}$')
+          - worker_binary | default('') is match('^/')
+
+    - name: Inspect the release artifact on the build controller
+      ansible.builtin.stat:
+        path: "{{ worker_binary }}"
+        checksum_algorithm: sha256
+      delegate_to: localhost
+      become: false
+      register: artifact
+
+    - name: Reject an unexpected binary before changing the builder
+      ansible.builtin.assert:
+        that:
+          - artifact.stat.isreg | default(false)
+          - artifact.stat.checksum == worker_sha256
+
+    - name: Check for prior enrollment or an existing journal
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/orchestration/worker.env
+        - /var/lib/orchestration
+      register: enrollment
+
+    - name: Reject enrolled hosts
+      ansible.builtin.assert:
+        that:
+          - enrollment.results | selectattr('stat.exists') | list | length == 0
+
+  tasks:
+    - name: Install the exact Docker package from the configured Debian snapshot
+      ansible.builtin.apt:
+        name: "docker.io={{ docker_package_version }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        policy_rc_d: 101
+
+    - name: Create the agent's service account
+      ansible.builtin.user:
+        name: orchestration
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Install the worker without any controller or node credentials
+      ansible.builtin.copy:
+        src: "{{ worker_binary }}"
+        dest: /usr/local/bin/orch-worker
+        owner: root
+        group: root
+        mode: "0555"
+
+    - name: Verify the installed worker
+      ansible.builtin.stat:
+        path: /usr/local/bin/orch-worker
+        checksum_algorithm: sha256
+      register: installed
+
+    - name: Require the expected SHA-256 on the builder
+      ansible.builtin.assert:
+        that:
+          - installed.stat.checksum == worker_sha256
+
+    - name: Install the service definition
+      ansible.builtin.copy:
+        src: orch-worker.service
+        dest: /etc/systemd/system/orch-worker.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Keep the service dormant until explicit enrollment
+      ansible.builtin.systemd_service:
+        name: orch-worker.service
+        daemon_reload: true
+        enabled: false
+        state: stopped

@@ -1,0 +1,60 @@
+// Agents register once per process and pull a complete plan with each inventory.
+syntax = "proto3";
+package orchestration.worker.v1;
+option go_package = "github.com/WarriorIcon/go-orchestration-engine/api/worker/v1;workerv1";
+
+service Workers {
+  rpc Register(Registration) returns (Session);
+  rpc Sync(Report) returns (Plan);
+}
+
+message Registration {
+  string node = 1;
+  string boot_id = 2;
+}
+message Session { string id = 1; }
+message Report {
+  string node = 1;
+  string session = 2;
+  int64 sequence = 3;
+  int64 applied = 4;
+  repeated Observation inventory = 5;
+}
+message Observation {
+  string id = 1;
+  string runtime_id = 2;
+  string address = 3;
+  string error = 4;
+  bool ready = 5;
+  bool stopped = 6;
+  int64 stop_version = 7;
+  int64 probe = 8;
+}
+message Plan {
+  string node = 1;
+  string session = 2;
+  int64 sequence = 3;
+  int64 version = 4;
+  repeated Assignment assignments = 5;
+}
+message Assignment {
+  string id = 1;
+  string uid = 2;
+  string node = 3;
+  int32 slot = 4;
+  int64 generation = 5;
+  string action = 6;
+  int64 stop_version = 7;
+  bool initialize = 8;
+  Spec spec = 9;
+}
+message Spec {
+  string kind = 1;
+  string revision = 2;
+  int32 replicas = 3;
+  int32 cpu = 4;
+  int32 memory = 5;
+  string volume = 6;
+  string policy = 7;
+  bool sleep = 8;
+}

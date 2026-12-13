@@ -1,0 +1,19 @@
+# Exercise the same Go, Docker and API contracts as a clean local checkout.
+name: Orchestration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+      - run: make generate
+      - run: git diff --exit-code -- api/worker/v1
+      - run: make test
+      - run: make sim && make compare && make vm
+      - run: make product

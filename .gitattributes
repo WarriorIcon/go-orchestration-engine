@@ -1,0 +1,3 @@
+# Keep Linux scripts and generated files stable across WSL and Windows.
+* text=auto eol=lf
+*.png binary

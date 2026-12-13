@@ -1,0 +1,18 @@
+# The controller schedules the workload database. Compose owns only its independent control store.
+services:
+  store:
+    image: ${POSTGRES_IMAGE:?set the pinned PostgreSQL image}
+    environment:
+      POSTGRES_DB: ${ORCH_STORE_DATABASE:-postgres}
+      POSTGRES_PASSWORD: ${CONTROL_PASSWORD:?generate the local password}
+    ports:
+      - "127.0.0.1::5432"
+    volumes:
+      - metadata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 45
+volumes:
+  metadata:

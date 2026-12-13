@@ -1,0 +1,3 @@
+# Only the static fixture executable belongs in the image context.
+*
+!echo

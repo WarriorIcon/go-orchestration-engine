@@ -1,0 +1,11 @@
+# Preserve the checked-in provider lock and keep deployment state and builder inputs private.
+.terraform/
+*.tfstate*
+*.tfvars*
+*.tfplan
+tfplan*
+*.retry
+inventory*
+*.local.yml
+crash*.log
+!/.terraform.lock.hcl

@@ -1,0 +1,18 @@
+{
+  "name": "orchestration-product-edge",
+  "description": "Local project-scoped GraphQL adapter for the Go operator API.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node main.ts",
+    "test": "tsc --noEmit && node --test gateway.test.ts"
+  },
+  "dependencies": {
+    "graphql": "16.15.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

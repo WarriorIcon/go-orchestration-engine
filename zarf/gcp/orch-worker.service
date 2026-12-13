@@ -1,0 +1,25 @@
+# A baked worker needs runtime enrollment and a local control endpoint before it can run.
+[Unit]
+Description=Orchestration worker
+Requires=docker.service
+After=docker.service network-online.target
+ConditionPathExists=/etc/orchestration/worker.env
+
+[Service]
+User=orchestration
+SupplementaryGroups=docker
+StateDirectory=orchestration
+StateDirectoryMode=0700
+Environment=AGENT_DIR=/var/lib/orchestration
+EnvironmentFile=/etc/orchestration/worker.env
+ExecStart=/usr/local/bin/orch-worker
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=25s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="3">
+<title>Cluster overview · Go Orchestration Engine</title>
+<style>
+:root{color-scheme:dark;--ink:#eff6fa;--muted:#9ab0be;--line:#28404b;--mint:#76e1be;--amber:#ffca82}
+*{box-sizing:border-box}
+body{margin:0;background:#0a121a;color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:28px 4vw 60px}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:650}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,4vw,42px);letter-spacing:-.04em;margin:28px 0 12px}
+h2{font-size:20px;font-weight:600;margin:32px 0 10px}
+h3{font-size:17px}
+small,th,footer,.sub{font-size:13px;color:var(--muted)}
+code,time,.metric{font:14px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+time{color:#b5cad7}
+code{color:#b9dafe}
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+article{padding:18px 20px;background:#111e29;border:1px solid var(--line);border-radius:10px}
+.ok{color:var(--mint)}
+.warn{color:var(--amber)}
+meter{width:100%;height:12px;margin:0 0 6px}
+meter::-webkit-meter-bar{background:#233844;border:0}
+meter::-webkit-meter-optimum-value{background:var(--mint)}
+.stat{margin-top:14px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left}
+td,th{border-bottom:1px solid var(--line);padding:11px 16px 11px 0;vertical-align:top}
+td{min-width:74px}
+td:last-child{padding-right:0}
+th{font-weight:500;white-space:nowrap}
+footer{margin-top:28px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#76e1be" stroke-width="2">
+<rect x="2" y="12" width="8" height="8" rx="2"/><path d="M10 16h6V6h6M16 16v10h6"/>
+<rect x="22" y="2" width="8" height="8" rx="2"/><rect x="22" y="22" width="8" height="8" rx="2"/>
+</svg>Go Orchestration Engine
+</div>
+<small>Read only · refreshes every 3s · {{.Time}} UTC</small>
+</header>
+<h1>Cluster overview</h1>
+<div class="nodes">
+{{range .Workers}}
+<article>
+<div class="line"><h3>Worker {{.ID}}</h3>{{if .Fresh}}<span class="ok">● Connected</span>{{else}}<span class="warn">○ Unknown</span>{{end}}</div>
+<small>{{with .Age}}Last report {{.}}s ago{{else}}Awaiting first report{{end}}{{if .Drain}} · Draining{{end}}</small>
+<div class="line stat"><span class="sub">Reserved CPU</span><span class="metric">{{.UsedCPU}} / {{.CPU}}m</span></div>
+<meter aria-label="Reserved CPU on {{.ID}}" min="0" max="{{.CPU}}" value="{{.UsedCPU}}"></meter>
+<div class="line"><span class="sub">Memory</span><span class="metric">{{.UsedMemory}} / {{.Memory}} MiB</span></div>
+<meter aria-label="Reserved memory on {{.ID}}" min="0" max="{{.Memory}}" value="{{.UsedMemory}}"></meter>
+</article>
+{{end}}
+</div>
+<h2>Workloads</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Service</th><th>Desired revision</th><th>Evaluated / desired generation</th><th>Ready / desired</th><th>HTTP routes</th><th>Decision</th></tr></thead>
+<tbody>
+{{range .Workloads}}
+<tr><td><strong>{{.Name}}</strong><br><code>{{.UID}}</code></td><td>{{.Spec.Revision}}</td><td>{{.Observed}} / {{.Generation}}</td><td>{{.Ready}} / {{.Spec.Replicas}}</td><td>{{if eq .Spec.Kind "web"}}{{.Serving}}{{else}}—{{end}}</td><td>{{if .Sleeping}}Asleep{{else}}{{.Reason}}{{end}}</td></tr>
+{{else}}<tr><td colspan="6">No workloads requested yet.</td></tr>{{end}}
+</tbody></table></div>
+<h2>Reservations</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Allocation</th><th>Worker</th><th>Revision</th><th>Action</th><th>Readiness</th><th>Route</th></tr></thead>
+<tbody>
+{{range .Assignments}}
+<tr><td><code>{{.ID}}</code></td><td>{{.Node}}</td><td>{{.Revision}}</td><td>{{.Action}}</td><td>{{if .Ready}}<span class="ok">Ready</span>{{else}}<span class="warn">Unconfirmed</span>{{end}}</td><td>{{if .Routed}}Selected{{else}}—{{end}}</td></tr>
+{{else}}<tr><td colspan="6">No active reservations.</td></tr>{{end}}
+</tbody></table></div>
+<h2>Volume ownership</h2>
+{{range .Volumes}}
+<p><strong>{{.ID}}</strong> · Home worker {{.Home}} · Bound workload <code>{{or .UID "none"}}</code> · Writer claim <code>{{or .Owner "none"}}</code></p>
+{{end}}
+<h2>Recent decisions</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Time (UTC)</th><th>Workload</th><th>Action</th><th>Reason</th><th>Allocation</th></tr></thead>
+<tbody>
+{{range .Events}}
+<tr><td><time>{{.At.UTC.Format "15:04:05"}}</time></td><td><code>{{.UID}}</code></td><td>{{.Action}}</td><td>{{.Reason}}</td><td><code>{{.Allocation}}</code></td></tr>
+{{else}}<tr><td colspan="5">No decisions recorded yet.</td></tr>{{end}}
+</tbody></table></div>
+<footer>Unreachable workers retain their reservations. A writer claim records ownership even when the process cannot be observed.</footer>
+</main>
+</body>
+</html>
